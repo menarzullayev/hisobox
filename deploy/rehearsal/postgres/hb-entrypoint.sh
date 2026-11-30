@@ -7,7 +7,7 @@ set -euo pipefail
 
 ROLE="${HB_ROLE:?HB_ROLE must be primary, standby or pitr}"
 NODE="${HB_NODE:?HB_NODE must be set to the service name}"
-PGDATA="${PGDATA:-/var/lib/postgresql/data}"
+PGDATA="${PGDATA:-/var/lib/postgresql/18/docker}"
 STANZA=qarz
 FENCE_FILE=/fence/promoted
 

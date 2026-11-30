@@ -77,7 +77,7 @@ up() {
 # -------------------------------------------------------------------------------------------- down
 down() {
     HB_COMPOSE_OVERLAY="$HB_COMPOSE_OVERLAY" bash "$REHEARSAL_SCRIPTS/down.sh" --all
-    docker image rm -f hb-backup-proof-postgres:16 hb-backup-proof-filestore:1 hb-backup-proof-tools:1 \
+    docker image rm -f hb-backup-proof-postgres:18 hb-backup-proof-filestore:1 hb-backup-proof-tools:1 \
         > /dev/null 2>&1 || true
     local left
     left="$(docker image ls -q --filter 'reference=hb-backup-proof-*' | wc -l)"

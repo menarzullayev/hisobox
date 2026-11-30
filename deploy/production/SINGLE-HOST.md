@@ -20,7 +20,7 @@ machine, through a real tunnel, or against a real R2 bucket.** See "Not proven" 
 visitor ── HTTPS ──> Cloudflare ══ tunnel (outbound from this machine) ══> cloudflared
                                                                               │ plain HTTP, private network
                                                                               ▼
-                                                    proxy (nginx) ──> api ──> db (PostgreSQL 16)
+                                                    proxy (nginx) ──> api ──> db (PostgreSQL 18)
                                                                       worker ──┘      │ WAL, every minute
                                                     files volume <── api, worker       ▼
                                                          │ every 5 minutes        Cloudflare R2 bucket
@@ -33,14 +33,15 @@ visitor ── HTTPS ──> Cloudflare ══ tunnel (outbound from this machin
 | `compose.single-host.yml` | Overlay on `compose.yml`: `db`, `cloudflared`, `backup`, `files-backup`, the one-shots `owner` and `roles`, and `restore`, `restore-files`, `db-scratch` for use by hand. Takes the proxy's published ports and certificate away. |
 | `single-host.env.example` | The settings it adds, without values |
 | `scripts/single-host.sh` | Every command of this document |
-| `single-host/postgres/` | The database image: PostgreSQL 16.16, pgBackRest 2.59, rclone 1.76 (rclone.org release); `pgbackrest.conf` |
+| `single-host/postgres/` | The database image: PostgreSQL 18.7, pgBackRest 2.59, rclone 1.76 (rclone.org release); `pgbackrest.conf` |
 | `single-host/scripts/` | What runs inside that image: the scheduler, the jobs, the copy of the files, restore, checks |
 | `nginx/nginx.single-host.conf`, `nginx/single-host.d/`, `nginx/single-host-entrypoint.sh` | The proxy's form behind the tunnel; the limits and routes are the same files as the other form's |
 | `compose.single-host.proof.yml`, `scripts/single-host-proof.sh`, `scripts/single_host_static.py` | The proof |
+| `scripts/single-host-pg18-rehearsal.sh` | The rehearsal of the move from PostgreSQL 16 to 18, on the proof's stack |
 
 Nothing in the composition publishes a port on the host and nothing of the host's file system is
 mounted: the way in is the tunnel, and every piece of state is a Docker volume
-(`pgdata`, `files`, `backup-state`, `backup-figures`, `files-state`, `pgsocket`).
+(`pgdata18`, `files`, `backup-state`, `backup-figures`, `files-state`, `pgsocket`).
 
 ## First deployment: the founder's checklist
 
@@ -177,7 +178,7 @@ deploy/production/scripts/single-host.sh volumes-init   # once per machine: the 
 deploy/production/scripts/single-host.sh up
 ```
 
-The volumes that hold data (`pgdata`, `files`, `backup-state`, `backup-figures`, `files-state`) are
+The volumes that hold data (`pgdata18`, `files`, `backup-state`, `backup-figures`, `files-state`) are
 external to Compose (ADR-022): it never creates them, and every command refuses to start while one is
 missing, so a renamed project or a mistyped `DEPLOY_PROJECT` cannot start in front of new, empty ones.
 `volumes-init` creates only the missing ones and leaves the rest as they are. On a machine that
@@ -290,6 +291,100 @@ whom (`nginx/single-host.d/hiso-box.conf`, `nginx/single-host-entrypoint.sh`):
 - **The application** has no notion of a client address of its own: its rate limits are per signed-in
   user and per shop, and its log and security events carry identifiers only. What it is handed
   (`X-Forwarded-For`, read by uvicorn) is the same address nginx settled on.
+
+## Moving from PostgreSQL 16 to 18
+
+**Not done on the real machine.** Do not deploy a release with this section to a machine that runs
+PostgreSQL 16 with `single-host.sh up`: it refuses (the volume `<project>_pgdata18` does not exist),
+and with an empty one it refuses again (the bucket holds backups). The move is by hand, once.
+
+How it is done: a dump from the running 16 server, loaded into a new 18 server on a **new volume**
+(`<project>_pgdata18`). `pg_upgrade` is not used. The 16 volume (`<project>_pgdata`) is named nowhere
+in this release and is not changed, so it is the way back. In 18's image the volume is mounted at
+`/var/lib/postgresql` and the data directory is `18/docker` inside it.
+
+**One step cannot be made on the volumes alone: `stanza-upgrade` changes the backup repository in the
+bucket.** pgBackRest refuses to archive or back up a server whose version and identifier are not the
+repository's newest; `stanza-upgrade` adds the new server to its history. The backups made before stay
+listed and can be restored. Going back to 16 needs `stanza-upgrade` once more, from the 16 release.
+
+Rehearse first, on a machine with Docker (nothing leaves it; MinIO stands for R2):
+
+```sh
+deploy/production/scripts/single-host-pg18-rehearsal.sh all <git-ref of the release that runs 16>
+```
+
+Before the real move: the owner confirms the time (the service is down from step 1 to step 7) and
+step 5 by name; `single-host.sh status` is healthy; `DEPLOY_BACKUP_PASSPHRASE` is in its two places
+off the machine; there is room on the disk for a second copy of the database. All commands run in Git
+Bash from a checkout of the **new** release, with these first (they change nothing):
+
+```sh
+export DEPLOY_PROJECT=hiso-box DEPLOY_ENV_FILE="$HOME/.hisobox/single-host.env" DEPLOY_STATE_DIR="$HOME/.hiso_box/deploy"
+export DEPLOY_COMPOSE_OVERLAY="$PWD/deploy/production/compose.single-host.yml"
+. deploy/production/scripts/lib.sh
+OLD="$(cat "$DEPLOY_STATE_DIR/current")"; NEW="$(git rev-parse HEAD)"
+RELEASE="$NEW"; export DEPLOY_PGBACKUP_TAG="$(pgbackup_tag "$NEW")"
+dc() { MSYS_NO_PATHCONV=1 compose "$@"; }
+IMAGE="$(pgbackup_image)"
+ensure_images "$NEW"; ensure_pgbackup_image "$NEW"   # builds only; nothing running changes
+```
+
+1. **Stop the writers**, the database stays: `docker stop hiso-box-cloudflared-1 hiso-box-proxy-1
+   hiso-box-api-1 hiso-box-worker-1 hiso-box-files-backup-1`.
+2. **The last backup on 16**, then wait for its WAL: `docker exec hiso-box-backup-1
+   /opt/hiso-box-single/job.sh diff`, then `... job.sh check`. Note the backup's label. Then `docker
+   stop hiso-box-backup-1`.
+3. **The dump**, with 18's tools through the socket volume, into a directory only you can read. It is
+   every shop's data in the clear: delete it when the move has been accepted.
+
+   ```sh
+   umask 077; mkdir -p "$HOME/.hisobox/pg18-dump"; cd_dump="$HOME/.hisobox/pg18-dump"
+   MSYS_NO_PATHCONV=1 docker run --rm --network none -v hiso-box_pgsocket:/var/run/postgresql --entrypoint pg_dumpall "$IMAGE" \
+     -h /var/run/postgresql -U postgres --roles-only --no-role-passwords > "$cd_dump/live.roles.sql"
+   MSYS_NO_PATHCONV=1 docker run --rm --network none -v hiso-box_pgsocket:/var/run/postgresql --entrypoint pg_dump "$IMAGE" \
+     -h /var/run/postgresql -U postgres --format=custom --create hiso_box > "$cd_dump/live.dump"
+   ```
+
+   Take the fingerprint of the 16 database now (the queries of `FINGERPRINT` in the rehearsal script,
+   through `docker exec -i hiso-box-db-1 psql -X -qAt -U postgres -d hiso_box`), then `docker stop
+   hiso-box-db-1`. **Never remove `hiso-box_pgdata`.**
+4. **The new volume and server.** `deploy/production/scripts/single-host.sh volumes-init` (it makes
+   `hiso-box_pgdata18` only), then `dc up --detach --wait db`. Load, and compare:
+
+   ```sh
+   grep -v -E '^CREATE ROLE postgres;' "$cd_dump/live.roles.sql" | dc exec -T db psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+   dc exec -T db pg_restore --exit-on-error --clean --if-exists --create -U postgres -d postgres < "$cd_dump/live.dump"
+   dc exec -T db vacuumdb -U postgres --all --analyze-in-stages
+   ```
+
+   The fingerprint of the 18 database must be identical to the one of step 3. **Until here the bucket
+   is untouched**; to go back, run "Going back" without its `stanza-upgrade`. WAL archiving fails
+   from the start of the 18 server until step 5, which is expected.
+5. **`stanza-upgrade` (changes the bucket; the owner's confirmation by name):**
+   `dc run --rm --no-deps backup pgbackrest --stanza=qarz --log-level-console=info stanza-upgrade`.
+6. `deploy/production/scripts/single-host.sh up "$NEW"`: the roles' passwords, the migrations (nothing
+   to do), the services, the backups, the tunnel.
+7. **A new full backup and a restore test, before the move counts as done:**
+   `single-host.sh backup full`, `single-host.sh restore-test`, `single-host.sh status`,
+   `single-host.sh smoke`; sign in, read one shop's ledger, check the owner's figures. The backups of
+   16 cannot restore an 18 server: until this full backup ends, the 18 database has no backup of its
+   own in the bucket.
+
+**Going back to 16** (what was written on 18 is not carried back: it must be entered again, so decide
+early, ideally before the tunnel is up): `single-host.sh stop`; from a checkout of the **old** release
+(`$OLD`) set the same variables, `dc up --detach --wait db` (it takes `hiso-box_pgdata`, as it was
+left), then, if step 5 had run, the same `stanza-upgrade` command, then `single-host.sh up "$OLD"`,
+`single-host.sh backup full`, `single-host.sh restore-test`. Leave `hiso-box_pgdata18` in place until
+it has been looked at.
+
+**If the 16 volume is lost** during the move, the 16 backup is restored by the **16** image (by its
+label, into an empty volume, `--type=immediate --archive-mode=off`), dumped, and loaded into 18 as in
+step 4. The rehearsal does this.
+
+**Afterwards**, after at least two weeks and one passed weekly restore test, the owner decides about
+removing `hiso-box_pgdata` and the dump directory. The repository keeps 16's backups by its own
+retention rules.
 
 ## Backups
 

@@ -143,7 +143,7 @@ def the_live_data_is_written_by_the_database_alone(c: Composition) -> str | None
     writers = []
     for name, service in services(c).items():
         for volume in service.get("volumes") or []:
-            if volume.get("source") == "pgdata" and not volume.get("read_only"):
+            if volume.get("source") == "pgdata18" and not volume.get("read_only"):
                 writers.append(name)
     # `restore` writes into the volume only while it is empty (restore.sh refuses otherwise).
     if sorted(writers) != ["db", "restore"]:
@@ -197,7 +197,7 @@ def the_watch_reads_figures_and_nothing_else(c: Composition) -> str | None:
             return f"the worker is not shown {source}"
         if not mounts[source].get("read_only"):
             return f"the worker can write to {source}"
-    for source in ("backup-state", "pgdata", "pgsocket", "pgscratch"):
+    for source in ("backup-state", "pgdata18", "pgsocket", "pgscratch"):
         if source in mounts:
             return f"the worker mounts {source}"
     environment = worker.get("environment") or {}
@@ -247,7 +247,7 @@ def break_by(change: Callable[[dict[str, Any]], None]) -> Callable[[Composition]
 
 def _add_writer(s: dict[str, Any]) -> None:
     for volume in s["backup"]["volumes"]:
-        if volume["source"] == "pgdata":
+        if volume["source"] == "pgdata18":
             volume["read_only"] = False
 
 

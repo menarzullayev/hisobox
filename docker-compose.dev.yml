@@ -1,7 +1,7 @@
 # Local development and test database only. Never used in production.
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_PASSWORD: postgres
     ports:
@@ -12,4 +12,4 @@ services:
       timeout: 2s
       retries: 30
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql

@@ -85,13 +85,13 @@ names, no passwords. Warnings and errors of the tools go to standard error, whic
 
 ## Install
 
-Nothing below has been run on a server. Both servers: PostgreSQL 16, pgBackRest 2.50 or newer, `jq`.
+Nothing below has been run on a server. Both servers: PostgreSQL 18, pgBackRest 2.50 or newer, `jq`.
 The standby also needs `rclone`, `openssl`, `tar`, `gzip`, and node_exporter with the textfile collector.
 
 1. **Private link and SSH.** The `postgres` user of each server must reach the other over the private
    link without a password (an SSH key pair per server, restricted to that address). pgBackRest uses it
    in both directions: the primary pushes WAL to the standby, the standby reads the primary for backups.
-2. **PostgreSQL.** Copy `postgresql-archive.conf` to `/etc/postgresql/16/main/conf.d/20-archive.conf` on
+2. **PostgreSQL.** Copy `postgresql-archive.conf` to `/etc/postgresql/18/main/conf.d/20-archive.conf` on
    both servers; restart.
 3. **pgBackRest.** On the standby copy `pgbackrest.conf`, on the primary `pgbackrest-primary.conf`, to
    `/etc/pgbackrest/pgbackrest.conf`; replace the two placeholder addresses. On the standby create

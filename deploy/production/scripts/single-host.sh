@@ -53,7 +53,7 @@ dce() { MSYS_NO_PATHCONV=1 compose "$@"; }
 
 # The volumes that hold data (external in compose.single-host.yml): Compose never creates them, and no
 # command here removes one. They are made once per machine by `volumes-init`.
-DATA_VOLUMES="pgdata files backup-state backup-figures files-state"
+DATA_VOLUMES="pgdata18 files backup-state backup-figures files-state"
 
 missing_data_volumes() {
   local name missing=""
@@ -241,7 +241,7 @@ status() {
   dce exec -T files-backup bash -c 'at="$(cat /var/lib/hiso-box-files-backup/sync.last-success 2>/dev/null || echo 0)"; if [ "$at" = 0 ]; then echo "no successful copy yet"; else echo "last successful copy: $(( $(date +%s) - at )) s ago"; fi' \
     || say "the files-backup service is not running"
   say "--- disk (the Docker disk that holds the database) ---"
-  dce exec -T db df -h /var/lib/postgresql/data | tail -n 1 || true
+  dce exec -T db df -h /var/lib/postgresql | tail -n 1 || true
   say "--- operations watch (what is firing now; nothing below this line means nothing is) ---"
   dce exec -T db psql -X -qAt -U postgres -d hiso_box -c "select key || '  since ' || to_char(since, 'YYYY-MM-DD HH24:MI') || '  ' || case when firing_since is null then 'not yet firing' when resolved_at is not null then 'stopped, not yet said' when notified_at is null then 'FIRING, nobody told (' || coalesce(last_outcome, 'not tried') || ')' else 'FIRING, told ' || to_char(notified_at, 'YYYY-MM-DD HH24:MI') end from ops_alert order by key" \
     || say "the watch's state could not be read"

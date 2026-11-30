@@ -14,7 +14,7 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../scripts/env.sh
 . /opt/hiso-box-single/env.sh
 
-PGDATA="${PGDATA:-/var/lib/postgresql/data}"
+PGDATA="${PGDATA:-/var/lib/postgresql/18/docker}"
 
 # Sized for a container limited to 1 GiB (compose.single-host.yml). Starting points, not measured.
 tuning=(
@@ -74,6 +74,10 @@ scratch)
             args+=(--type=default)
         fi
         echo "scratch: restoring ${HB_PITR_TARGET:+to $HB_PITR_TARGET}${HB_PITR_TARGET:-to the end of the archive}" >&2
+        # pgBackRest restores into a directory that exists. In PostgreSQL 18's layout the data directory
+        # is a subdirectory of the volume, so a new volume does not have it yet.
+        mkdir -p "$PGDATA"
+        chmod 700 "$PGDATA"
         pgbackrest "${args[@]}"
     fi
     exec docker-entrypoint.sh postgres "${tuning[@]}" -c archive_mode=off

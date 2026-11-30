@@ -6,7 +6,7 @@
 # standing for the standby's, and a container with rclone, shellcheck and systemd-analyze.
 
 x-postgres-proof: &postgres-proof
-  image: hb-backup-proof-postgres:16
+  image: hb-backup-proof-postgres:18
 
 services:
   pg-primary:

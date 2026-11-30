@@ -14,10 +14,20 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=env.sh
 . /opt/hiso-box-single/env.sh
 
-PGDATA="${PGDATA:-/var/lib/postgresql/data}"
+PGDATA="${PGDATA:-/var/lib/postgresql/18/docker}"
+# The volume's mount point: the data directory is inside it (PostgreSQL 18's image layout).
+HB_PGROOT="${HB_PGROOT:-/var/lib/postgresql}"
 if [ -s "$PGDATA/PG_VERSION" ]; then
     echo "the data volume holds a database"
     exit 0
+fi
+# A database of another layout or major version (the volume of PostgreSQL 16 had it at its root) is
+# neither "empty" nor this server's database: nothing is started beside it.
+other="$(find "$HB_PGROOT" -maxdepth 3 -name PG_VERSION -type f 2> /dev/null | head -n 1)"
+if [ -n "$other" ]; then
+    echo "REFUSED: the data volume holds a database of another layout or version ($other)." >&2
+    echo "REFUSED: a PostgreSQL major upgrade is a dump and a load into a new volume (SINGLE-HOST.md)." >&2
+    exit 66
 fi
 
 info="$(pgbackrest --log-level-console=warn info --output=json)" || {

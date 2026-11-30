@@ -4,7 +4,7 @@ name: hb-rehearsal
 
 x-postgres: &postgres
   build: ./postgres
-  image: hb-rehearsal-postgres:16
+  image: hb-rehearsal-postgres:18
   stop_grace_period: 30s
   healthcheck:
     test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "qarz"]
@@ -30,7 +30,7 @@ services:
     ports:
       - "127.0.0.1:${HB_PORT_PRIMARY:-55532}:5432"
     volumes:
-      - primary-data:/var/lib/postgresql/data
+      - primary-data:/var/lib/postgresql
       - backup-repo:/var/lib/pgbackrest
       - fence:/fence
 
@@ -43,7 +43,7 @@ services:
     ports:
       - "127.0.0.1:${HB_PORT_STANDBY:-55533}:5432"
     volumes:
-      - standby-data:/var/lib/postgresql/data
+      - standby-data:/var/lib/postgresql
       - backup-repo:/var/lib/pgbackrest
       - fence:/fence
 
@@ -61,7 +61,7 @@ services:
     ports:
       - "127.0.0.1:${HB_PORT_PITR:-55534}:5432"
     volumes:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
       - backup-repo:/var/lib/pgbackrest
 
   filestore:

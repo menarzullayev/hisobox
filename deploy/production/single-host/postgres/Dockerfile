@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# The database image of the single-host deployment (compose.single-host.yml): PostgreSQL 16 with
+# The database image of the single-host deployment (compose.single-host.yml): PostgreSQL 18 with
 # pgBackRest, and the tools of the backup jobs. One image for four uses:
 #   db                 PostgreSQL, archiving its write-ahead log to the S3 repository (Cloudflare R2)
 #   backup             the scheduler: backups, expiry, the copy of the stored files, the restore test
@@ -17,7 +17,7 @@
 # gosu is removed. The official image carries it to step down from root; no container of this image
 # starts as root (USER below, and single_host_static.py refuses a root service), so it was a second
 # unused Go program with advisories of its own.
-FROM postgres:16.16-bookworm AS build
+FROM postgres:18.7-bookworm AS build
 
 ARG RCLONE_VERSION=1.76.0
 RUN apt-get update \
@@ -61,11 +61,11 @@ COPY --chmod=755 production/single-host/postgres/hb-entrypoint.sh /usr/local/bin
 #   VOLUME, EXPOSE                          as the official image has them
 FROM scratch
 COPY --from=build / /
-ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/16/bin \
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/18/bin \
     LANG=en_US.utf8 \
-    PG_MAJOR=16 \
-    PGDATA=/var/lib/postgresql/data
-VOLUME /var/lib/postgresql/data
+    PG_MAJOR=18 \
+    PGDATA=/var/lib/postgresql/18/docker
+VOLUME /var/lib/postgresql
 EXPOSE 5432
 STOPSIGNAL SIGINT
 

@@ -54,7 +54,7 @@ ADR-015, ADR-020) and are reached through `HB_DATABASE_URL`, `HB_ADMIN_DATABASE_
 - A clone of this repository on the host. The scripts build images from a **commit** (`git archive`),
   never from the working tree, and use the compose file and nginx configuration of that commit's images
   but the scripts and `compose.yml` of the checkout: keep the checkout at the release being deployed.
-- A PostgreSQL 16 reachable from the host, with the database created, and an S3-compatible file store
+- A PostgreSQL 18 reachable from the host, with the database created, and an S3-compatible file store
   (ADR-020). Neither is set up by anything here.
 - A certificate and its key for the public host name.
 

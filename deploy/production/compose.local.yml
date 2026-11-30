@@ -3,7 +3,7 @@
 # S3 store, a directory on a volume.
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: "no"
     environment:
       POSTGRES_USER: postgres
@@ -15,7 +15,7 @@ services:
       timeout: 2s
       retries: 60
     volumes:
-      - db:/var/lib/postgresql/data
+      - db18:/var/lib/postgresql
     networks: [egress]
 
   migrate:
@@ -26,7 +26,7 @@ services:
   # The migrations create the roles `hb_app`, `hb_admin` and `hb_worker` without a login; a server gets
   # their passwords from the operator once. Here a one-shot does it, each role with its own.
   local-role:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: "no"
     depends_on:
       migrate:
@@ -62,5 +62,5 @@ services:
       - files:/var/lib/hiso_box/files
 
 volumes:
-  db: {}
+  db18: {}
   files: {}

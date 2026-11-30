@@ -1,6 +1,6 @@
 # Local rehearsal of the two-server database design
 
-A Docker Compose stack that rehearses, on one machine, the database part of story S1.5: a PostgreSQL 16 primary, an asynchronous streaming standby, continuous WAL archiving and base backups with pgBackRest, manual scripted failover, point-in-time restore, and an S3-compatible file store. It implements the decisions on two servers with manual failover (ADR-014), on replication and archiving (ADR-015), and on the file store (ADR-020) as far as one machine can.
+A Docker Compose stack that rehearses, on one machine, the database part of story S1.5: a PostgreSQL 18 primary, an asynchronous streaming standby, continuous WAL archiving and base backups with pgBackRest, manual scripted failover, point-in-time restore, and an S3-compatible file store. It implements the decisions on two servers with manual failover (ADR-014), on replication and archiving (ADR-015), and on the file store (ADR-020) as far as one machine can.
 
 This is not a deployment. Nothing here orders, pays for, or touches a real server. All data and passwords are throwaway.
 
@@ -12,7 +12,7 @@ Measured results of the first rehearsal: `docs/10-operations/rehearsals/2026-10-
 
 | Service | Role | Host port (loopback only) |
 |---|---|---|
-| `pg-primary` | PostgreSQL 16 primary; archives WAL with `archive_timeout = 60` seconds | 55532 |
+| `pg-primary` | PostgreSQL 18 primary; archives WAL with `archive_timeout = 60` seconds | 55532 |
 | `pg-standby` | Streaming standby, asynchronous; built by restoring the first base backup | 55533 |
 | `pg-pitr` | Started only by `pitr.sh`; a fresh instance restored from the backup repository | 55534 |
 | `filestore` | Garage, an S3-compatible object store; one node, bucket `hb-files` | 55900 |

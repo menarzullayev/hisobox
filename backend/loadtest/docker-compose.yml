@@ -8,7 +8,7 @@
 #   docker compose -f backend/loadtest/docker-compose.yml down -v     # removes the data
 services:
   loadtest-db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_PASSWORD: postgres
     command:
@@ -34,7 +34,7 @@ services:
       timeout: 2s
       retries: 30
     volumes:
-      - loadtest-data:/var/lib/postgresql/data
+      - loadtest-data18:/var/lib/postgresql
 
 volumes:
-  loadtest-data:
+  loadtest-data18:

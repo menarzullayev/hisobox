@@ -3,7 +3,7 @@
 # which adds it to compose.yml; deploy/production/SINGLE-HOST.md is the guide.
 #
 # What it adds to compose.yml, which stays as it is:
-#   db            PostgreSQL 16 on a named volume, archiving its write-ahead log to the bucket
+#   db            PostgreSQL 18 on a named volume, archiving its write-ahead log to the bucket
 #   owner, roles  one-shots: the passwords of the database roles, from the connection settings
 #   cloudflared   the tunnel: the only way in. Nothing in this file publishes a port on the host.
 #   backup        the schedule: backups, expiry, the restore test, the checks (no systemd on this host)
@@ -74,7 +74,7 @@ services:
       # its log to a consistent state; however long that takes, it is "starting", not "unhealthy".
       start_period: 30m
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata18:/var/lib/postgresql
       - pgsocket:/var/run/postgresql
     networks: [egress]
     deploy:
@@ -228,7 +228,7 @@ services:
     volumes:
       # Read-only: a backup reads the data directory and never writes to it, and the restore test
       # restores into the state volume, so no job of this container can damage the live database.
-      - pgdata:/var/lib/postgresql/data:ro
+      - pgdata18:/var/lib/postgresql:ro
       - pgsocket:/var/run/postgresql
       - backup-state:/var/lib/hiso-box-backup
       # The figures the jobs write, in a volume of their own so that the worker can be shown them and
@@ -286,7 +286,7 @@ services:
     environment:
       <<: *r2-env
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata18:/var/lib/postgresql
     networks: [egress]
     deploy:
       resources:
@@ -334,7 +334,7 @@ services:
       retries: 3
       start_period: 30m
     volumes:
-      - pgscratch:/var/lib/postgresql/data
+      - pgscratch:/var/lib/postgresql
     networks: [egress]
     deploy:
       resources:
@@ -363,9 +363,12 @@ networks:
 # Their names are spelled out from the project (DEPLOY_PROJECT, set by the scripts), so another project
 # such as the proof never reaches these.
 volumes:
-  pgdata:
+  # A new name for PostgreSQL 18: the volume of PostgreSQL 16 (<project>_pgdata) is named nowhere
+  # here, so nothing of this release can touch it, and going back to the previous release finds it
+  # as it was left.
+  pgdata18:
     external: true
-    name: ${DEPLOY_PROJECT:?set by single-host.sh}_pgdata
+    name: ${DEPLOY_PROJECT:?set by single-host.sh}_pgdata18
   files:
     external: true
     name: ${DEPLOY_PROJECT:?set by single-host.sh}_files

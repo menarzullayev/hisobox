@@ -826,19 +826,19 @@ volume aside by hand first, so that nothing is destroyed before the restore has 
 ```sh
 single-host.sh stop
 docker compose -p hiso-box rm -f db backup
-docker volume create hiso-box_pgdata_aside
+docker volume create hiso-box_pgdata18_aside
 # a copy of the volume, file for file (MSYS_NO_PATHCONV: Git Bash must not rewrite the container's paths)
 MSYS_NO_PATHCONV=1 docker run --rm --user 0 --entrypoint cp \
-  -v hiso-box_pgdata:/from:ro -v hiso-box_pgdata_aside:/to postgres:16.16-bookworm -a /from/. /to/
-docker volume rm hiso-box_pgdata          # the original; from here only the copy and the bucket hold the data
-single-host.sh volumes-init           # a new, empty hiso-box_pgdata; the other volumes are left as they are
+  -v hiso-box_pgdata18:/from:ro -v hiso-box_pgdata18_aside:/to postgres:18.7-bookworm -a /from/. /to/
+docker volume rm hiso-box_pgdata18        # the original; from here only the copy and the bucket hold the data
+single-host.sh volumes-init           # a new, empty hiso-box_pgdata18; the other volumes are left as they are
 single-host.sh restore                # or: restore --time '<moment>'
 single-host.sh up
 ```
 
-Remove `hiso-box_pgdata_aside` only when the restored service has been checked.
+Remove `hiso-box_pgdata18_aside` only when the restored service has been checked.
 
-**The data volumes are named after the Compose project** (`hiso-box_pgdata`, `hiso-box_files`, ...).
+**The data volumes are named after the Compose project** (`hiso-box_pgdata18`, `hiso-box_files`, ...).
 Renaming the project, or running with another `DEPLOY_PROJECT`, does not move them: every command then
 refuses with "the data volume(s) of project ... are not on this machine" and starts nothing. Do not run
 `volumes-init` for the new name in that case: that is how the stored files were once left behind

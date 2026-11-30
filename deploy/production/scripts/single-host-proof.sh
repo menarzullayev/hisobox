@@ -116,7 +116,7 @@ down() {
   # Never the deployment's: the proof refuses to remove anything under its project name.
   [ "$PROJECT" != "hiso-box" ] || die "DEPLOY_PROJECT is the deployment's own project; the proof removes nothing of it"
   local name
-  for name in pgdata files backup-state backup-figures files-state; do
+  for name in pgdata18 files backup-state backup-figures files-state; do
     docker volume rm "${PROJECT}_$name" >/dev/null 2>&1 || true
   done
   # Only the images this proof built: the release's two and the database image of its tag.
@@ -548,19 +548,28 @@ for name, size in (("receipts/2026/a-receipt.jpg", 30000), ("receipts/2026/b-rec
   expect "a restore over a volume that holds a database is refused and removes nothing" said restore-over-live-database "REFUSED"
   dc stop cloudflared proxy api worker backup files-backup db > /dev/null 2>&1
   dc rm --force db backup > /dev/null 2>&1
-  docker volume rm "${PROJECT}_pgdata" > /dev/null
-  expect "the database volume is gone" bash -c '! docker volume inspect "$1" > /dev/null 2>&1' _ "${PROJECT}_pgdata"
+  docker volume rm "${PROJECT}_pgdata18" > /dev/null
+  expect "the database volume is gone" bash -c '! docker volume inspect "$1" > /dev/null 2>&1' _ "${PROJECT}_pgdata18"
   step up-without-volume nonzero single up "$RELEASE"
   expect "starting without the data volume is refused" said up-without-volume "REFUSED"
-  expect "and the attempt created no volume in its place" bash -c '! docker volume inspect "$1" > /dev/null 2>&1' _ "${PROJECT}_pgdata"
+  expect "and the attempt created no volume in its place" bash -c '! docker volume inspect "$1" > /dev/null 2>&1' _ "${PROJECT}_pgdata18"
   step volumes-init 0 single volumes-init
-  expect "volumes-init makes only the missing volume" said volumes-init "created, empty: ${PROJECT}_pgdata"
+  expect "volumes-init makes only the missing volume" said volumes-init "created, empty: ${PROJECT}_pgdata18"
   expect "and leaves the others as they are" said volumes-init "there already: ${PROJECT}_files"
   step up-before-restore nonzero single up "$RELEASE"
   expect "starting an empty database in front of the bucket's backups is refused" said up-before-restore "REFUSED"
-  expect "and no database was created by the attempt" volume_is_empty "${PROJECT}_pgdata"
+  expect "and no database was created by the attempt" volume_is_empty "${PROJECT}_pgdata18"
   step restore-with-wrong-passphrase nonzero dc run --rm --no-deps -e HB_BACKUP_PASSPHRASE=not-the-passphrase restore restore
-  expect "the wrong passphrase restored nothing" volume_is_empty "${PROJECT}_pgdata"
+  expect "the wrong passphrase restored nothing" volume_is_empty "${PROJECT}_pgdata18"
+  # A volume that holds a database of PostgreSQL 16's layout (PG_VERSION at its root) is not "empty":
+  # neither the start nor a restore may write beside it.
+  docker_in run --rm --network none -v "${PROJECT}_pgdata18:/v" --entrypoint sh "$(pgbackup_image)" -c 'echo 16 > /v/PG_VERSION'
+  step up-over-old-layout nonzero single up "$RELEASE"
+  expect "starting beside a database of another layout is refused" said up-over-old-layout "another layout or version"
+  step restore-over-old-layout 65 dc run --rm --no-deps restore restore
+  expect "and so is a restore beside it" said restore-over-old-layout "REFUSED"
+  docker_in run --rm --network none -v "${PROJECT}_pgdata18:/v" --entrypoint sh "$(pgbackup_image)" -c 'rm /v/PG_VERSION'
+  expect "the volume is empty again" volume_is_empty "${PROJECT}_pgdata18"
   step restore 0 single restore
   step up-after-restore 0 single up "$RELEASE"
   after="$(fingerprint)"

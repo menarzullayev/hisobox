@@ -1,6 +1,6 @@
-# PostgreSQL 16 with pgBackRest, for the local rehearsal only.
+# PostgreSQL 18 with pgBackRest, for the local rehearsal only.
 # The official image already carries the PGDG apt source, so pgBackRest comes from there.
-FROM postgres:16-bookworm
+FROM postgres:18-bookworm
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends pgbackrest jq \

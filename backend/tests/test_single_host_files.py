@@ -231,11 +231,11 @@ def test_the_schedule_is_the_one_of_the_timers() -> None:
 #: What the database image must declare itself: its last stage is `FROM scratch` (one layer), which
 #: inherits nothing from the official PostgreSQL image. Each line is one the official image has.
 RESTATED_BY_THE_DATABASE_IMAGE = (
-    "/usr/lib/postgresql/16/bin",  # on PATH: the entrypoint and the scripts call postgres, pg_ctl, psql
+    "/usr/lib/postgresql/18/bin",  # on PATH: the entrypoint and the scripts call postgres, pg_ctl, psql
     "LANG=en_US.utf8",
-    "PG_MAJOR=16",
-    "PGDATA=/var/lib/postgresql/data",
-    "VOLUME /var/lib/postgresql/data",
+    "PG_MAJOR=18",
+    "PGDATA=/var/lib/postgresql/18/docker",
+    "VOLUME /var/lib/postgresql",
     "EXPOSE 5432",
     "STOPSIGNAL SIGINT",  # a fast shutdown; with the default SIGTERM the server waits for every session
     "USER postgres",
@@ -263,8 +263,8 @@ def test_the_one_layer_database_image_restates_the_official_settings() -> None:
 def test_a_setting_lost_from_the_last_stage_is_reported() -> None:
     dockerfile = read(SINGLE / "postgres" / "Dockerfile")
     assert not_restated(dockerfile.replace("STOPSIGNAL SIGINT\n", "")) == ["STOPSIGNAL SIGINT"]
-    assert not_restated(dockerfile.replace("    PGDATA=/var/lib/postgresql/data\n", "")) == [
-        "PGDATA=/var/lib/postgresql/data"
+    assert not_restated(dockerfile.replace("    PGDATA=/var/lib/postgresql/18/docker\n", "")) == [
+        "PGDATA=/var/lib/postgresql/18/docker"
     ]
     # Declared in the build stage only is not declared: `FROM scratch` drops it.
     in_the_wrong_stage = dockerfile.replace("STOPSIGNAL SIGINT\n", "").replace(
@@ -286,7 +286,7 @@ def test_every_image_is_pinned() -> None:
             if not image.startswith("${")  # the three images built from this repository, tagged by the scripts
         ]
     assert sorted(set(images)) == sorted(
-        {"postgres:16.16-bookworm", "cloudflare/cloudflared:2026.11.0", "pgsty/minio:RELEASE.2026-08-04T00-00-00Z"}
+        {"postgres:18.7-bookworm", "cloudflare/cloudflared:2026.11.0", "pgsty/minio:RELEASE.2026-08-04T00-00-00Z"}
     )
     assert unpinned(images) == []
 
@@ -326,7 +326,7 @@ def test_the_check_writes_its_status_under_a_name_of_its_own() -> None:
 
 # The volumes that hold data. A rename of the Compose project once left the stored files behind in the
 # old project's volume while Compose made a new, empty one; these must never be made by Compose.
-DATA_VOLUMES = ("pgdata", "files", "backup-state", "backup-figures", "files-state")
+DATA_VOLUMES = ("pgdata18", "files", "backup-state", "backup-figures", "files-state")
 GUARDED = ("up() {", "restore() {", "  start)", "  restore-files)")
 
 
@@ -369,8 +369,8 @@ def test_a_data_volume_compose_would_create_is_reported(overlay: str) -> None:
     )
     assert managed != overlay
     assert unguarded_data_volumes(managed) == ["files"]
-    renamed = overlay.replace("}_pgdata", "}_pg")
-    assert unguarded_data_volumes(renamed) == ["pgdata"]
+    renamed = overlay.replace("}_pgdata18", "}_pg")
+    assert unguarded_data_volumes(renamed) == ["pgdata18"]
 
 
 def _commands_without_the_volume_check(script: str) -> list[str]:

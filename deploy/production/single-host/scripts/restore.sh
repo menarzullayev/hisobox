@@ -18,7 +18,9 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=env.sh
 . /opt/hiso-box-single/env.sh
 
-PGDATA="${PGDATA:-/var/lib/postgresql/data}"
+PGDATA="${PGDATA:-/var/lib/postgresql/18/docker}"
+# The volume's mount point: the data directory is inside it (PostgreSQL 18's image layout).
+HB_PGROOT="${HB_PGROOT:-/var/lib/postgresql}"
 target=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -37,7 +39,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if [ -e "$PGDATA/PG_VERSION" ] || [ -n "$(ls -A "$PGDATA" 2> /dev/null)" ]; then
+if [ -e "$PGDATA/PG_VERSION" ] || [ -n "$(ls -A "$PGDATA" 2> /dev/null)" ] \
+    || [ -n "$(find "$HB_PGROOT" -maxdepth 3 -name PG_VERSION -type f 2> /dev/null | head -n 1)" ]; then
     echo "REFUSED: $PGDATA is not empty. This command restores into an empty data directory only and never removes a database." >&2
     exit 65
 fi
@@ -50,7 +53,21 @@ else
 fi
 
 started="$(date +%s)"
-pgbackrest "${args[@]}"
+# pgBackRest restores into a directory that exists, and a new volume does not have the data directory
+# yet. A restore that fails before it writes anything leaves the volume as empty as it found it.
+made=()
+for dir in "$(dirname "$PGDATA")" "$PGDATA"; do
+    [ -d "$dir" ] || made=("$dir" "${made[@]}")
+    mkdir -p "$dir"
+done
+chmod 700 "$PGDATA"
+pgbackrest "${args[@]}" || {
+    code=$?
+    for dir in "${made[@]}"; do
+        rmdir -- "$dir" 2> /dev/null || true
+    done
+    exit "$code"
+}
 label="$(pgbackrest --stanza="$HB_STANZA" --log-level-console=warn info --output=json \
     | jq -r '.[0].backup | sort_by(.timestamp.stop) | last | .label // ""')"
 jq -cn --arg event restore --arg outcome ok --arg newest_backup "$label" --arg target "${target:-end of archive}" \
