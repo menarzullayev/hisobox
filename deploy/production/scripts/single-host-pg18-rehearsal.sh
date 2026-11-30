@@ -100,6 +100,10 @@ q() { local dc="$1"; shift; "$dc" exec -T db psql -X -qAt -v ON_ERROR_STOP=1 -U 
 # What must be the same in two databases: every table's rows, every sequence, and the objects that
 # carry the rules (constraints, indexes, triggers, policies, functions, grants, roles). PostgreSQL 18
 # also lists NOT NULL as a constraint (contype 'n'), which 16 does not: left out of the comparison.
+# Three differences between the versions are not differences of the data and are written the same way
+# on both sides: a function's default privileges (16 keeps them spelled out, 18 as NULL), the owner's
+# MAINTAIN privilege that 17 added to a table's default ('m'), and the system catalogs' own columns.
+# Any other privilege, and every grant to the application roles, is compared as it is.
 read -r -d '' FINGERPRINT <<'SQL' || true
 select format('select %L, count(*), md5(coalesce(string_agg(t::text, chr(10) order by t::text), %L)) from %I.%I t',
               schemaname || '.' || tablename, '', schemaname, tablename)
@@ -115,10 +119,11 @@ select 'trigger', tgrelid::regclass::text, tgname, tgenabled, pg_get_triggerdef(
 select 'policy', tablename, policyname, cmd, roles::text, coalesce(qual, ''), coalesce(with_check, '') from pg_policies order by 2, 3;
 select 'rls', relname, relrowsecurity, relforcerowsecurity from pg_class
  where relnamespace = 'public'::regnamespace and relkind = 'r' order by 2;
-select 'function', oid::regprocedure::text, prosecdef, coalesce(proconfig::text, ''), md5(prosrc), coalesce(proacl::text, ''), proowner::regrole::text
+select 'function', oid::regprocedure::text, prosecdef, coalesce(proconfig::text, ''), md5(prosrc), coalesce(proacl, acldefault('f', proowner))::text, proowner::regrole::text
   from pg_proc where pronamespace = 'public'::regnamespace order by 2;
-select 'relacl', relname, relowner::regrole::text, coalesce(relacl::text, '') from pg_class where relnamespace = 'public'::regnamespace order by 2;
-select 'colacl', attrelid::regclass::text, attname, attacl::text from pg_attribute where attacl is not null order by 2, 3;
+select 'relacl', relname, relowner::regrole::text, replace(coalesce(relacl, acldefault(case when relkind = 'S' then 's' else 'r' end, relowner))::text, 'arwdDxtm/', 'arwdDxt/') from pg_class where relnamespace = 'public'::regnamespace order by 2;
+select 'colacl', attrelid::regclass::text, attname, attacl::text from pg_attribute a join pg_class c on c.oid = a.attrelid
+ where c.relnamespace = 'public'::regnamespace and attacl is not null order by 2, 3;
 select 'database', datname, datdba::regrole::text, coalesce(datacl::text, ''), pg_encoding_to_char(encoding), datcollate, datctype
   from pg_database where datname = 'hiso_box';
 select 'role', rolname, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolbypassrls from pg_roles

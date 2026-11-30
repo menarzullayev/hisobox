@@ -336,7 +336,7 @@ def top_level_volumes(compose_text: str) -> dict[str, str]:
     found: dict[str, str] = {}
     name = None
     for line in block.splitlines():
-        head = re.match(r"^  ([a-z-]+):(.*)$", line)
+        head = re.match(r"^  ([a-z0-9-]+):(.*)$", line)
         if head:
             name = head.group(1)
             found[name] = head.group(2)

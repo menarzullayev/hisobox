@@ -629,14 +629,18 @@ def _many_documents_and_two_drafts(owner: psycopg.Connection, shop: Shop, posted
 
 
 def _measured(conn: psycopg.Connection, statement: str, values: dict[str, Any]) -> str:
-    """Like `_plan`, but run: the plan says how many rows it read and threw away."""
+    """Like `_plan`, but run: the plan says how many rows it read and threw away.
+
+    PostgreSQL 18 prints an average row count with two decimals (`rows=3.00`), 16 and 17 a whole number
+    (`rows=3`); the whole number is what the tests look for.
+    """
     for setting in ("enable_seqscan", "enable_sort", "enable_bitmapscan"):
         conn.execute(f"SET LOCAL {setting} = off")
     rows = conn.execute(
         "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF) " + _PARAMETER.sub(_PSYCOPG, statement),
         values,
     ).fetchall()
-    return " ".join(str(row[0]) for row in rows)
+    return re.sub(r"\brows=(\d+)\.00\b", r"rows=\1", " ".join(str(row[0]) for row in rows))
 
 
 def test_a_rare_state_is_found_without_walking_the_shops_documents(
